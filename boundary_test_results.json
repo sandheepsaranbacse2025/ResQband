@@ -1,0 +1,142 @@
+[
+  {
+    "id": "A1",
+    "expected": "Fall",
+    "got": "Stable",
+    "jerk": 0.0,
+    "gyro": 139.28,
+    "accel": 9.0,
+    "passed": false,
+    "description": "Jerk=51 (above threshold), Gyro=150 (below 200) -> FALL"
+  },
+  {
+    "id": "A2",
+    "expected": "Stable",
+    "got": "Stable",
+    "jerk": 0.0,
+    "gyro": 139.28,
+    "accel": 9.62,
+    "passed": true,
+    "description": "Jerk=49 (below threshold), Gyro=150 (below 200) -> STABLE"
+  },
+  {
+    "id": "B1",
+    "expected": "Unstable",
+    "got": "Unstable",
+    "jerk": 0.0,
+    "gyro": 216.56,
+    "accel": 44.37,
+    "passed": true,
+    "description": "Gyro=210 (above 200), Jerk=42 (below 50) -> UNSTABLE"
+  },
+  {
+    "id": "B2",
+    "expected": "Fall",
+    "got": "Unstable",
+    "jerk": 0.0,
+    "gyro": 216.56,
+    "accel": 2.69,
+    "passed": false,
+    "description": "Gyro=210 (above 200), Jerk=51 (above 50) -> FALL"
+  },
+  {
+    "id": "B3",
+    "expected": "Stable",
+    "got": "Stable",
+    "jerk": 0.0,
+    "gyro": 188.15,
+    "accel": 44.37,
+    "passed": true,
+    "description": "Gyro=190 (below 200), Jerk=42 (below 50) -> STABLE"
+  },
+  {
+    "id": "C1",
+    "expected": "Fall",
+    "got": "Unstable",
+    "jerk": 0.0,
+    "gyro": 216.56,
+    "accel": 0.55,
+    "passed": false,
+    "description": "Jerk=51 + Gyro=210 + FreeFall -> FALL (all triggers)"
+  },
+  {
+    "id": "C2",
+    "expected": "Stable",
+    "got": "Stable",
+    "jerk": 0.0,
+    "gyro": 6.16,
+    "accel": 9.62,
+    "passed": true,
+    "description": "All values below all thresholds -> STABLE"
+  },
+  {
+    "id": "D1_primer",
+    "expected": "Stable",
+    "got": "Stable",
+    "jerk": 0.0,
+    "gyro": 6.16,
+    "accel": 60.0,
+    "passed": true,
+    "description": "PRIMER: High accel resting state (prev_accel_mag=60)"
+  },
+  {
+    "id": "D2_impact",
+    "expected": "Fall",
+    "got": "Fall",
+    "jerk": 55.0,
+    "gyro": 216.56,
+    "accel": 5.0,
+    "passed": true,
+    "description": "IMPACT: Sudden drop to accel=5, jerk=55 -> FALL"
+  },
+  {
+    "id": "E1",
+    "expected": "Unstable",
+    "got": "Stable",
+    "jerk": 0.0,
+    "gyro": 87.75,
+    "accel": 9.7,
+    "passed": false,
+    "description": "BEDRIDDEN: Normal bed repositioning -> UNSTABLE (not Fall)"
+  },
+  {
+    "id": "E3",
+    "expected": "Fall",
+    "got": "Unstable",
+    "jerk": 7.61,
+    "gyro": 13.75,
+    "accel": 2.08,
+    "passed": false,
+    "description": "BEDRIDDEN: True bed fall (accel<5, jerk>25) -> FALL"
+  },
+  {
+    "id": "F1",
+    "expected": "Stable",
+    "got": "Stable",
+    "jerk": 0.0,
+    "gyro": 6.16,
+    "accel": 0.24,
+    "passed": true,
+    "description": "ZERO-G: Free-fall (accel~0) is normal -> STABLE"
+  },
+  {
+    "id": "F2_primer",
+    "expected": "Stable",
+    "got": "Stable",
+    "jerk": 0.0,
+    "gyro": 6.16,
+    "accel": 40.0,
+    "passed": true,
+    "description": "ZERO-G IMPACT PRIMER: High velocity"
+  },
+  {
+    "id": "F3_impact",
+    "expected": "Fall",
+    "got": "Fall",
+    "jerk": 35.0,
+    "gyro": 216.56,
+    "accel": 5.0,
+    "passed": true,
+    "description": "ZERO-G IMPACT: jerk=35 (above 30) + gyro=216 -> FALL"
+  }
+]

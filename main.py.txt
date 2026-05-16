@@ -1,0 +1,276 @@
+import json
+import time
+from collections import deque
+
+
+class SafetySentinelModel:
+    def __init__(self, baseline_bpm=70):
+        self.default_baseline_bpm = baseline_bpm
+
+        # Rolling buffers (60 seconds)
+        self.bpm_buffer = deque(maxlen=60)
+        self.spo2_buffer = deque(maxlen=60)
+        self.motion_buffer = deque(maxlen=60)
+
+        # Weights
+        self.VITAL_RISK_WEIGHT = 1.0
+        self.MOTION_RISK_WEIGHT = 1.0
+        self.TREND_RISK_WEIGHT = 1.0
+        self.INTERACTION_RISK_WEIGHT = 1.0
+
+        # For velocity
+        self.prev_score = None
+
+
+    # ---------------- VITAL RISK ----------------
+    def calculate_vital_risk(self, packet, baseline):
+
+        bpm = packet["bpm"]
+
+        # Smooth BPM
+        if len(self.bpm_buffer) >= 5:
+            bpm = sum(list(self.bpm_buffer)[-5:]) / 5
+
+        bpm_dev = abs(bpm - baseline)
+
+        bpm_risk = 0
+        spo2_risk = 0
+
+        # BPM risk
+        if bpm_dev > 50:
+            bpm_risk += 40
+        elif bpm_dev > 30:
+            bpm_risk += 25
+        elif bpm_dev > 15:
+            bpm_risk += 10
+        elif bpm_dev > 5:
+            bpm_risk += 2
+
+        # SpO2 risk
+        if packet["spo2"] < 90:
+            spo2_risk += 60
+        elif packet["spo2"] < 95:
+            spo2_risk += 20
+
+        return bpm_risk + spo2_risk
+
+
+    # ---------------- MOTION RISK ----------------
+    def calculate_motion_risk(self, packet):
+
+        if packet["motion_label"] == "Fall":
+            return 80
+        elif packet["motion_label"] == "Unstable":
+            return 30
+        return 0
+
+
+    # ---------------- TREND RISK ----------------
+    def calculate_trend_risk(self):
+
+        if len(self.bpm_buffer) < 10:
+            return 0
+
+        penalty = 0
+
+        # BPM trend
+        recent = list(self.bpm_buffer)[-10:]
+        prev = list(self.bpm_buffer)[-20:-10]
+
+        if prev:
+            if sum(recent)/10 > sum(prev)/10 + 10:
+                penalty += 15
+
+        # SpO2 trend
+        recent_sp = list(self.spo2_buffer)[-10:]
+        prev_sp = list(self.spo2_buffer)[-20:-10]
+
+        if prev_sp:
+            if sum(recent_sp)/10 < sum(prev_sp)/10 - 2:
+                penalty += 20
+
+        # Motion trend
+        recent_motion = list(self.motion_buffer)[-30:]
+        unstable = recent_motion.count("Unstable") + recent_motion.count("Fall")
+
+        if unstable >= 5:
+            penalty += 25
+        elif unstable >= 2:
+            penalty += 10
+
+        return penalty
+
+
+    # ---------------- INTERACTION RISK ----------------
+    def calculate_interaction_risk(self, packet, baseline):
+
+        high_hr = abs(packet["bpm"] - baseline) > 20
+        low_spo2 = packet["spo2"] < 95
+        unstable = packet["motion_label"] in ["Unstable", "Fall"]
+
+        if high_hr and low_spo2 and unstable:
+            return 40
+        elif unstable and low_spo2:
+            return 30
+        elif unstable and high_hr:
+            return 25
+        elif high_hr and low_spo2:
+            return 20
+
+        return 0
+
+
+    # ---------------- MAIN PROCESS ----------------
+    def process_telemetry(self, packet):
+
+        # Update buffers first
+        self.bpm_buffer.append(packet["bpm"])
+        self.spo2_buffer.append(packet["spo2"])
+        self.motion_buffer.append(packet["motion_label"])
+
+        # Baseline
+        if "baseline_bpm" in packet:
+            baseline = packet["baseline_bpm"]
+
+        elif len(self.bpm_buffer) > 30:
+            baseline = sum(self.bpm_buffer)/len(self.bpm_buffer)
+
+        else:
+            baseline = self.default_baseline_bpm
+
+
+        # Risks
+        vital = self.calculate_vital_risk(packet, baseline)
+        motion = self.calculate_motion_risk(packet)
+        trend = self.calculate_trend_risk()
+        interaction = self.calculate_interaction_risk(packet, baseline)
+
+
+        # Total penalty
+        penalty = (
+            vital * self.VITAL_RISK_WEIGHT +
+            motion * self.MOTION_RISK_WEIGHT +
+            trend * self.TREND_RISK_WEIGHT +
+            interaction * self.INTERACTION_RISK_WEIGHT
+        )
+
+        score = max(5, min(100, 100 - penalty))
+
+
+        # Risk level
+        if score >= 90:
+            level = "Optimal"
+        elif score >= 70:
+            level = "Monitoring"
+        elif score >= 50:
+            level = "Warning"
+        elif score >= 30:
+            level = "High Risk"
+        else:
+            level = "Critical"
+
+
+        # Alert
+        alert = score < 30
+
+
+        # Confidence
+        stable_ratio = self.motion_buffer.count("Stable") / len(self.motion_buffer)
+        confidence = min(1.0, (len(self.bpm_buffer)/60) * (0.7 + 0.3*stable_ratio))
+
+
+        # Velocity
+        if self.prev_score is None:
+            vel = 0
+        else:
+            vel = self.prev_score - score
+
+        self.prev_score = score
+
+
+        return {
+            "score": int(score),
+            "level": level,
+            "alert": alert,
+            "confidence": round(confidence, 2),
+            "velocity": vel
+        }
+
+
+
+# ---------------- MOCK DATA ----------------
+def generate_mock_data():
+
+    baseline = 70
+    start = int(time.time())
+
+    for t in range(51):
+
+        packet = {
+            "timestamp": start+t,
+            "baseline_bpm": baseline,
+            "time": t
+        }
+
+        if t <= 10:
+            packet["bpm"] = 70 + (t % 3)
+            packet["spo2"] = 98 + (t % 2)
+            packet["motion_label"] = "Stable"
+
+        elif t <= 20:
+            packet["bpm"] = 70 + (t-10)*3
+            packet["spo2"] = 97
+            packet["motion_label"] = "Stable"
+
+        elif t <= 30:
+            packet["bpm"] = 100 + (t % 5)
+            packet["spo2"] = 97 - int((t-20)*0.5)
+            packet["motion_label"] = "Stable"
+
+        elif t <= 40:
+            packet["bpm"] = 105
+            packet["spo2"] = 92
+            packet["motion_label"] = "Unstable" if t%2==0 else "Stable"
+
+        else:
+            packet["bpm"] = 110
+            packet["spo2"] = 88
+            packet["motion_label"] = "Fall"
+
+        yield packet
+
+
+
+# ---------------- MAIN ----------------
+def main():
+
+    print("Initializing Safety Sentinel...\n")
+
+    model = SafetySentinelModel()
+
+
+    print(f"{'Time':<5} | {'BPM':<4} | {'SpO2':<4} | {'Motion':<8} || {'Score':<5} | {'Risk':<12} | {'Conf':<4} | {'Vel':<4} | {'Alert'}")
+    print("-"*100)
+
+
+    for packet in generate_mock_data():
+
+        time.sleep(1)
+
+        result = model.process_telemetry(packet)
+
+        print(
+            f"{packet['time']:<5} | "
+            f"{packet['bpm']:<4} | "
+            f"{packet['spo2']:<4} | "
+            f"{packet['motion_label']:<8} || "
+            f"{result['score']:<5} | "
+            f"{result['level']:<12} | "
+            f"{result['confidence']:<4} | "
+            f"{result['velocity']:<4} | "
+            f"{result['alert']}"
+        )
+
+
+if __name__ == "__main__":
+    main()
